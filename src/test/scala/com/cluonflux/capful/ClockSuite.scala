@@ -38,6 +38,78 @@ class ClockSuite extends munit.FunSuite:
     assertEquals(errors.size, 1, errors.mkString("\n"))
     assert(errors.head.contains("() ->{clock} Long"), errors.head)
 
+  // offsetAt reads the zone, and stamp reads the clock itself and the zone through offsetAt.
+  private val nested = """
+    import language.experimental.captureChecking
+    import com.cluonflux.capful.*
+    def test(tz: TzCap, clock: ClockCap) =
+      val offsetAt = (millis: Long) => tz.zone.getRules.nn.getOffset(java.time.Instant.ofEpochMilli(millis)).nn.getTotalSeconds
+      val stamp = () => offsetAt(clock.millis)
+  """
+
+  test("a closure's capture set accumulates the capabilities of what it calls"):
+    // the set may be stated by the capabilities or by the closure through which one of them is reached, and a
+    // value that the closure has produced does not carry it
+    assertEquals(Compiler.errors(nested + """
+      val byCapability: () ->{clock, tz} Int = stamp
+      val byClosure: () ->{offsetAt, clock} Int = stamp
+      val n: Int = stamp()
+      val pure: () -> Int = () => n
+    """), Nil)
+    val errors = Compiler.errors(nested + "      val stated: () ->{clock} Int = stamp\n")
+    assertEquals(errors.size, 1, errors.mkString("\n"))
+    assert(errors.head.contains("() ->{offsetAt, clock} Int"), errors.head)
+
+  test("a capability created inside an expression is not removed from its capture set"):
+    // the counterpart of a binding: the zone is fixed locally, and the set still records an unnamed capability
+    val errors = Compiler.errors("""
+      import language.experimental.captureChecking
+      import com.cluonflux.capful.*
+      def test(clock: ClockCap) =
+        val bound = { val utc = TzCap(java.time.ZoneOffset.UTC); () => clock.millis + utc.zone.getId.nn.length }
+        val stated: () ->{clock} Long = bound
+    """)
+    assertEquals(errors.size, 1, errors.mkString("\n"))
+    assert(errors.head.contains("{clock, cap"), errors.head)
+
+  // A hole. The test above makes its capability with the constructor. Where a factory method makes it, the val
+  // that holds it is tracked only if its type is written, and a closure that calls the factory itself is pure.
+  private def unbound(body: String): List[String] = Compiler.errors("""
+    import language.experimental.captureChecking
+    import com.cluonflux.capful.*
+    def test() =
+  """ + body)
+
+  test("a capability from a factory method is tracked only through a val whose type is written, as of 3.7.3"):
+    val constructed = unbound("""
+      val f: () -> Long = { val c = ClockCap(java.time.Clock.systemUTC().nn); () => c.millis }
+    """)
+    assertEquals(constructed.size, 1, constructed.mkString("\n"))
+    assert(constructed.head.contains("() ->{cap"), constructed.head)
+    val ascribed = unbound("""
+      val f: () -> Long = { val c: ClockCap = ClockCap.system(); () => c.millis }
+    """)
+    assertEquals(ascribed.size, 1, ascribed.mkString("\n"))
+    assert(ascribed.head.contains("() ->{cap"), ascribed.head)
+    // a given has a written type, so the usual way of binding a clock is tracked
+    val bound = unbound("""
+      val f: () -> java.time.Instant = { given ClockCap = ClockCap.system(); () => now }
+    """)
+    assertEquals(bound.size, 1, bound.mkString("\n"))
+    // with the type inferred, the same closure is accepted as pure, and so is a set that names the val
+    assertEquals(unbound("""
+      val f: () -> Long = { val c = ClockCap.system(); () => c.millis }
+      val c = ClockCap.system()
+      val stated: () ->{c} Long = () => c.millis
+      val g: () -> Long = stated
+    """), Nil)
+
+  test("a closure that makes its own clock reads the time and is pure, as of 3.7.3"):
+    assertEquals(unbound("""
+      val viaFactory: () -> Long = () => ClockCap.system().millis
+      val viaConstructor: () -> Long = () => ClockCap(java.time.Clock.systemUTC().nn).millis
+    """), Nil)
+
   // A clock that a test moves by hand.
   private final class Manual(var at: Instant) extends java.time.Clock:
     def getZone: java.time.ZoneId = java.time.ZoneOffset.UTC

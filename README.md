@@ -138,6 +138,7 @@ The following are limits as of Scala 3.7.3.
 7. Nothing stops code from reaching ambient state directly: `System.currentTimeMillis`, `Instant.now()`, `ZoneId.systemDefault`, `Locale.getDefault`, `System.getenv`, `Random` and the like are undeclared context parameters, and calling one leaves no trace in a capture set. The library's `ClockCap`, `TzCap`, `LocaleCap` and `TzdbCap` are tracked alternatives for the clock, the zone, the locale and the time zone rules, but nothing makes code use them. Closing the gap would take a separate, optional check that flags references to a curated list of such symbols, and there are two places to look. For the code being compiled, a compiler plugin with a phase after the typer sees every reference already resolved, by Java's rules where they apply, to a symbol with its owner, and can report a use with its source position; a macro could do the same within the trees passed to it, but not in the definitions those trees call. For dependencies, the class files name each called method in the constant pool with its owning class, name and descriptor, so `invokestatic java/lang/System.currentTimeMillis()J` needs no name resolution. Either way part of the JVM's method resolution has to be recapitulated, because a virtual or interface call names the static type of its receiver, which may be a subclass of the listed owner or a supertype whose implementation is chosen at run time. Reflection and method handles built from strings are out of reach. No such check exists yet.
 8. A method declared with `raises` costs nothing at run time: the compiler turns a method's context function result into a further parameter, so `def f(a: Int): Int raises E` compiles to the same `int f(int, CanFail)` as `def f(a: Int)(using CanFail[E]): Int`. A value of a context function type is a closure, though. A `val` of type `Int raises E` is one, and so is the body passed to `getOrElse`, `orNull` or `coalesce`, which are generic in their result, so each call of a handler allocates a closure and boxes a primitive result. `javap` without `-s` misleads here: it prints the generic signature that the compiler records, `Function1<CanFail<E>, Object> f(int)`, rather than the method's descriptor. The signature is wrong, and Java code compiled against it fails at run time; 3.9.0 corrects it.
 9. Capture checking does not track a local `var`. A closure that writes or reads a variable it captures can still have a pure type, so a value can leave a computation through a variable, and a function memoized with `memoize` or `memoizeRecorded` returns a stale result if its body reads a variable that changes. `Logger.infoAt` takes a template rather than a function of the time for this reason.
+10. A capability is tracked from the place where it is bound, and there are two ways of obtaining one that the compiler does not track. The first is a `val` whose type is inferred from a call of a factory method, as in `val c = ClockCap.system()`: its capture set is empty, so a closure that reads `c` is accepted as pure. The same `val` with its type written is tracked, as are a `given`, a parameter and a `val` initialized by the constructor. The second is a closure that makes its own capability, as in `() => ClockCap.system().millis`, which is accepted as pure because the closure does not use a capability from outside itself. This is an instance of limit 7, since `ClockCap.system` and the `systemDefault` methods of `TzCap` and `LocaleCap` read ambient state and do not require anything of their caller. As the library stands, a program should bind each of these once, at its entry point, as a `given` or as a `val` with a written type.
 
 ## Possible directions
 
@@ -167,7 +168,7 @@ The implementation would naturally be `scala.util.boundary`, whose `Break` is th
 
 ## Building
 
-The build uses sbt and needs a JDK of version 17 or later; `sbt test` runs the tests. The library is compiled with `-experimental`, which a release compiler requires before it admits the capture checking import and which marks every definition of the library experimental in turn, so a project that uses the library needs the option as well. `-Yexplicit-nulls` is also set.
+The build uses sbt and needs a JDK of version 17 or later; `sbt testFull` runs the tests. The library is compiled with `-experimental`, which a release compiler requires before it admits the capture checking import and which marks every definition of the library experimental in turn, so a project that uses the library needs the option as well. `-Yexplicit-nulls` is also set.
 
 ## Scala versions
 
@@ -181,7 +182,7 @@ Reasons to move:
 | 3.9.0 | A method whose result type is a context function gets a correct Java generic signature | A function declared with `raises` can be called from Java, and `javap` stops misreporting its signature (limit 8) |
 | 3.9.0 | A refinement that names `this` in a capture set is rejected with an error instead of crashing the compiler | A user who writes one gets an error instead of a crash (see [docs/compiler-bug-report.md](docs/compiler-bug-report.md)) |
 
-Still to check on a later version: whether capture checking tracks a captured local `var` (limit 9), and whether a type class over capability types is admitted (see "Recording every capability an evaluation reads").
+Still to check on a later version: whether capture checking tracks a captured local `var` (limit 9), whether a `val` whose type is inferred from a factory method keeps the capability (limit 10), and whether a type class over capability types is admitted (see "Recording every capability an evaluation reads").
 
 Costs of moving:
 
@@ -193,7 +194,7 @@ If the library comes to support more than one version at a time, the differences
 
 ## Origin
 
-The library was extracted from the `expression-sketch` module of [iceberg-indexing-ecosystem](https://github.com/acruise/iceberg-indexing-ecosystem), where the encoding was compared with several others (context parameters alone, union types, and rows carried in the type parameters of a wrapper). The README of that module records the comparison and the experiments behind the limits listed above.
+The library was extracted from the `expression-sketch` module of [iceberg-indexing-ecosystem](https://github.com/acruise/iceberg-indexing-ecosystem), where the encoding was compared with several others (context parameters alone, union types, and rows carried in the type parameters of a wrapper). The README of that module records the comparison. [Notes on the experiments](docs/experiments.md) records what was tried here, with the ergonomic costs of the encoding and the support from the compiler that would remove them.
 
 ## License
 

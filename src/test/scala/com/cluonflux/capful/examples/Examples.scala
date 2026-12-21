@@ -52,15 +52,12 @@ def castDateOr[V <: Rel](ts: CanBeNull ?=> Instant, default: LocalDate)(using Tz
 
 // Kinds of failure, and labels for the effect annotations.
 final class InvalidCast
-final class DivideByZero
 final class MayBeNull
 final class MayFail[+E]
 
-// Functions with a failure of their own: each declares its kind, the first with the alias and the second with
-// the using clause for which the alias stands.
+// A function with a failure of its own declares its kind. The other kind used here, DivideByZero, is the
+// library's, with its `divide`.
 def cast(s: String): Int raises InvalidCast = s.toIntOption.getOrElse(fail[InvalidCast])
-
-def divide(a: Int, b: Int)(using CanFail[DivideByZero]): Int = if b == 0 then fail[DivideByZero] else a / b
 
 // SQL's try_cast: the discharge covers the conversion and nothing else. The argument is evaluated by the
 // caller, in the caller's context, so a failure in the argument is not discharged, an invalid cast included.

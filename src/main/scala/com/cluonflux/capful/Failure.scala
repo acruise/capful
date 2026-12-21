@@ -31,6 +31,10 @@ def fail[E](using f: CanFail[E]): Nothing = f.signal()
 // `(using CanFail[DivideByZero]): Int` declares. The alias covers one effect. Two aliases cannot be nested
 // under capture checking, because the inner context function captures the parameter of the outer, so an
 // expression with two effects has a context function type with two parameters, written out.
+//
+// The two are the same in the bytecode as well: the compiler turns the context function result of a method into
+// a further parameter, so `def f(a: Int): Int raises E` takes an int and a CanFail and returns an int. A value of
+// the type is another matter: a val of type `Int raises E`, or a handler's argument, is a closure.
 infix type raises[A, E] = CanFail[E] ?=> A
 
 // The discharges, named for the methods of Option to which they correspond. Each takes the kind that it

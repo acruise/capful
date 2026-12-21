@@ -162,8 +162,24 @@ class FailureSuite extends munit.FunSuite:
       def parsed(s: String): nullable[Int raises DivideByZero] = divide(tryCast(s), 2)
     """)
     assert(nested.nonEmpty)
-    assert(nested.exists(_.contains("?->{contextual$")), nested.mkString("\n"))
+    // the compiler wraps long types across lines, so whitespace is removed before the type is matched
+    assert(nested.exists(_.replaceAll("\\s+", "").contains("?->{contextual$")), nested.mkString("\n"))
     assertEquals(Compiler.errors(prelude + """
       def parsed(s: String): (CanBeNull, CanFail[DivideByZero]) ?=> Int = divide(tryCast(s), 2)
       def total(s: String): Int = coalesce(getOrElse(parsed(s), 0), -1)
     """), Nil)
+
+  test("a method declared with raises compiles as one with a using clause, and a handler takes a closure"):
+    def erasure(m: java.lang.reflect.Method): (List[Class[?]], Class[?]) =
+      (m.getParameterTypes.nn.toList.map(_.nn), m.getReturnType.nn)
+    val shapes = Shapes.getClass.getMethods.nn.map(m => m.nn.getName.nn -> m.nn).toMap
+    val unboxed = (List(java.lang.Integer.TYPE, classOf[CanFail[?]]), java.lang.Integer.TYPE)
+    assertEquals(erasure(shapes("viaAlias")), unboxed)
+    assertEquals(erasure(shapes("viaUsing")), unboxed)
+    val handler = Class.forName("com.cluonflux.capful.Failure$package$").nn.getMethods.nn.find(_.nn.getName == "getOrElse").get.nn
+    assertEquals(erasure(handler), (List(classOf[Function1[?, ?]], classOf[Function0[?]]), classOf[Object]))
+
+// The two spellings of a failing method, whose erasures the test above compares.
+object Shapes:
+  def viaAlias(a: Int): Int raises DivideByZero = a
+  def viaUsing(a: Int)(using CanFail[DivideByZero]): Int = a

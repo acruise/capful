@@ -3,7 +3,7 @@ package examples
 
 import language.experimental.captureChecking
 
-import java.time.{Clock, Instant, LocalDate, ZoneId}
+import java.time.{Instant, LocalDate, ZoneId}
 import java.time.zone.ZoneRules
 import scala.annotation.implicitNotFound
 
@@ -29,9 +29,7 @@ final class TzCap(id: ZoneId) extends caps.Capability:
 final class TzdbCap[V <: Rel](rules: ZoneId => ZoneRules) extends caps.Capability:
   def rulesOf(zone: ZoneId): ZoneRules = rules(zone)
 
-@implicitNotFound("this expression reads the clock: bind a ClockCap, or require one of the caller with `using ClockCap`")
-final class ClockCap(clock: Clock) extends caps.Capability:
-  def now: Instant = clock.instant()
+// The clock is the library's ClockCap.
 
 // A definition outside the lexical scope of a binding takes the capabilities that it reads as context parameters.
 def castDate[V <: Rel](ts: Instant)(using tz: TzCap, db: TzdbCap[V]): LocalDate =

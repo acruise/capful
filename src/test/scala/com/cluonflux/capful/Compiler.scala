@@ -16,7 +16,10 @@ object Compiler:
       .map(c => java.nio.file.Paths.get(c.getProtectionDomain.nn.getCodeSource.nn.getLocation.nn.toURI).toString)
       .distinct.mkString(java.io.File.pathSeparator)
 
-  def errors(source: String, options: String*): List[String] =
+  def errors(source: String, options: String*): List[String] = compile(source, options*)._1
+
+  // The error messages, and the directory that holds the classes when there are none.
+  def compile(source: String, options: String*): (List[String], java.nio.file.Path) =
     val dir = Files.createTempDirectory("capful").nn
     val file = dir.resolve("Snippet.scala").nn
     Files.writeString(file, source)
@@ -24,4 +27,4 @@ object Compiler:
       "-experimental", "-Yexplicit-nulls") ++ options :+ file.toString
     val reporter = StoreReporter()
     Driver().process(args, reporter)
-    reporter.allErrors.map(_.message)
+    (reporter.allErrors.map(_.message), dir)

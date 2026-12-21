@@ -12,7 +12,7 @@ object Compiler:
   // are found from classes known to be in them: the Scala 2 library, the Scala 3 library, this library
   // and the fixtures of its tests.
   private val classpath: String =
-    List(classOf[Option[?]], classOf[scala.deriving.Mirror], classOf[CanBeNull], classOf[examples.TzCap])
+    List(classOf[Option[?]], classOf[scala.deriving.Mirror], classOf[CanBeNull], classOf[examples.InvalidCast])
       .map(c => java.nio.file.Paths.get(c.getProtectionDomain.nn.getCodeSource.nn.getLocation.nn.toURI).toString)
       .distinct.mkString(java.io.File.pathSeparator)
 

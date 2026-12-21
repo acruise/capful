@@ -3,9 +3,7 @@ package examples
 
 import language.experimental.captureChecking
 
-import java.time.{Instant, LocalDate, ZoneId}
-import java.time.zone.ZoneRules
-import scala.annotation.implicitNotFound
+import java.time.{Instant, LocalDate}
 
 // The domain in which the library was worked out, kept as the fixtures of its tests: the conversion of an
 // instant to a local date, which reads a time zone, a release of the time zone database and sometimes the
@@ -18,21 +16,11 @@ import scala.annotation.implicitNotFound
 //
 // Each capability gives up its value through a method and keeps the field private. The compiler does not count
 // the read of a pure val of a capability as a use of it, so a public field would be read untracked.
-type Rel = String & Singleton
-
-@implicitNotFound("this expression reads the time zone: bind a TzCap, or require one of the caller with `using TzCap`")
-final class TzCap(id: ZoneId) extends caps.Capability:
-  def zone: ZoneId = id
-
-@implicitNotFound(
-  "this expression reads release ${V} of the time zone database: bind a TzdbCap[${V}], or require one of the caller")
-final class TzdbCap[V <: Rel](rules: ZoneId => ZoneRules) extends caps.Capability:
-  def rulesOf(zone: ZoneId): ZoneRules = rules(zone)
-
-// The clock is the library's ClockCap.
+// The time zone, the release of the time zone database and the clock are the library's TzCap, TzdbCap and
+// ClockCap.
 
 // A definition outside the lexical scope of a binding takes the capabilities that it reads as context parameters.
-def castDate[V <: Rel](ts: Instant)(using tz: TzCap, db: TzdbCap[V]): LocalDate =
+def castDate[V <: TzdbVersion](ts: Instant)(using tz: TzCap, db: TzdbCap[V]): LocalDate =
   LocalDate.ofInstant(ts, db.rulesOf(tz.zone).getOffset(ts))
 
 // A function that only propagates null declares nothing. `lower(nullIf(a, b))` needs the capability because
@@ -41,11 +29,11 @@ def lower(s: String): String = s.toLowerCase(java.util.Locale.ROOT).nn
 
 // A requirement and an effect on one expression, both in the using clause. castDate is unchanged: propagation
 // of null needs no lifted version of it.
-def castDateOrAbsent[V <: Rel](ts: Instant)(using TzCap, TzdbCap[V], CanBeNull): LocalDate =
+def castDateOrAbsent[V <: TzdbVersion](ts: Instant)(using TzCap, TzdbCap[V], CanBeNull): LocalDate =
   castDate(ts)
 
 // Discharging the effect leaves the requirement in place.
-def castDateOr[V <: Rel](ts: CanBeNull ?=> Instant, default: LocalDate)(using TzCap, TzdbCap[V]): LocalDate =
+def castDateOr[V <: TzdbVersion](ts: CanBeNull ?=> Instant, default: LocalDate)(using TzCap, TzdbCap[V]): LocalDate =
   coalesce(castDate(ts), default)
 
 // Kinds of failure, and labels for the effect annotations.

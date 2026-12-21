@@ -15,7 +15,7 @@ object Spellings:
   // One fact in each spelling: the expression reads the zone, the release and the clock, and may be null. The
   // capabilities are parameters of this method and of nothing beneath it. The result is the value of each
   // spelling in turn, for the test that the clock supplied here is the clock that was read.
-  def spellings[V <: Rel](tz: TzCap, db: TzdbCap[V], clock: ClockCap): List[LocalDate | Null] =
+  def spellings[V <: TzdbVersion](tz: TzCap, db: TzdbCap[V], clock: ClockCap): List[LocalDate | Null] =
     val epoch = LocalDate.EPOCH
     def day: LocalDate =
       val now = clock.now
